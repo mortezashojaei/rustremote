@@ -45,3 +45,40 @@ impl Deref for LockedKey {
         }
     }
 }
+
+#[cfg(all(test, windows))]
+mod windows_probe {
+    use super::LockedKey;
+    use rustremote_crypto::MasterKey;
+
+    #[repr(C)]
+    struct Info {
+        address: *const u8,
+        attributes: usize,
+    }
+
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn K32QueryWorkingSetEx(process: isize, info: *mut Info, size: u32) -> i32;
+        fn GetCurrentProcess() -> isize;
+    }
+
+    fn attributes(key: &MasterKey) -> usize {
+        let mut info = Info { address: key.as_bytes().as_ptr(), attributes: 0 };
+        let size = std::mem::size_of::<Info>() as u32;
+        assert_ne!(unsafe { K32QueryWorkingSetEx(GetCurrentProcess(), &mut info, size) }, 0);
+        info.attributes
+    }
+
+    #[test]
+    fn windows_says_the_page_is_locked() {
+        let held = LockedKey::new(MasterKey::generate());
+        let locked = attributes(&held);
+        let ordinary = Box::new(MasterKey::generate());
+        let plain = attributes(&ordinary);
+        println!("locked: {locked:#x} ordinary: {plain:#x}");
+        assert_eq!(locked >> 22 & 1, 1);
+        assert_eq!(locked >> 4 & 0x7ff, 2, "PAGE_READONLY");
+        assert_eq!(plain >> 22 & 1, 0);
+    }
+}

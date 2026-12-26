@@ -1,0 +1,35 @@
+name: Windows check
+on:
+  push:
+    branches: [ci-windows-check]
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: pwsh
+jobs:
+  storage:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { persist-credentials: false }
+      - run: rustup toolchain install stable --profile minimal -c clippy; rustup default stable
+      - run: cargo test --locked -p rustremote-storage -- --nocapture
+      - run: cargo clippy --locked -p rustremote-storage --all-targets
+  workspace:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with: { node-version: 24 }
+      - run: rustup toolchain install stable --profile minimal; rustup default stable
+      - run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          npm --prefix ui ci
+          npm --prefix ui run build
+          npm --prefix ui run check
+          npm --prefix ui test
+      - run: cargo test --workspace --locked
